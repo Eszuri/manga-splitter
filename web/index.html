@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manga Splitter</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">✂️ Manga Splitter</div>
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="splitter">Potong Gambar</button>
+      <button class="tab-btn" data-tab="hasil">Hasil</button>
+    </nav>
+  </header>
+
+  <!-- ═══ PANEL 1: POTONG GAMBAR ═══ -->
+  <main id="tab-splitter" class="tab-panel active">
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="step-box">
+          <div class="step-row">
+            <span class="step-title">1. Pilih Gambar</span>
+            <button id="btnClearSession" class="btn-link btn-danger-link hidden" type="button" title="Tutup gambar &amp; hapus sesi tersimpan">Tutup</button>
+          </div>
+          <label id="dropZone" class="dropzone" for="fileInput">
+            <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif">
+            <div id="fileLabel" class="drop-main">📁 Pilih atau tarik gambar</div>
+            <div id="fileSub" class="drop-sub">PNG, JPG, atau WebP</div>
+          </label>
+        </div>
+
+        <div class="step-box">
+          <div class="step-title">2. Pengaturan</div>
+
+          <div class="field">
+            <label for="cfgMethod">Metode</label>
+            <select id="cfgMethod">
+              <option value="auto">Otomatis</option>
+              <option value="whitespace">Garis Putih</option>
+              <option value="fixed">Tinggi Tetap</option>
+            </select>
+          </div>
+
+          <div id="fieldMaxHeight" class="field">
+            <label for="cfgMaxHeight">Tinggi Maksimal (px)</label>
+            <input type="number" id="cfgMaxHeight" value="2000" min="300" max="20000" step="100">
+          </div>
+
+          <div id="fieldTolerance" class="field hidden">
+            <label for="cfgTolerance">Toleransi Putih (<span id="lblTolerance">15</span>)</label>
+            <input type="range" id="cfgTolerance" min="0" max="60" value="15">
+          </div>
+
+          <div id="fieldFactor" class="field hidden">
+            <label for="cfgFactor">Rasio Tinggi (Lebar × Faktor)</label>
+            <input type="number" id="cfgFactor" value="1.4" min="0.3" max="10" step="0.1">
+          </div>
+
+          <div class="field">
+            <label for="cfgFormat">Format</label>
+            <select id="cfgFormat">
+              <option value="jpg">JPG</option>
+              <option value="png">PNG</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="step-box">
+          <div class="step-row">
+            <span class="step-title">3. Eksekusi</span>
+            <span id="pageCountBadge" class="count-badge hidden">0 halaman</span>
+          </div>
+
+          <div class="action-stack">
+            <button id="btnProcess" class="btn btn-primary" disabled>▶️ Proses</button>
+            <button id="btnSaveFolder" class="btn btn-secondary" disabled>💾 Simpan ke Folder</button>
+            <button id="btnDownloadZip" class="btn btn-accent" disabled>📦 Download ZIP</button>
+          </div>
+
+          <div id="progressBox" class="progress-box hidden">
+            <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+            <div id="progressText" class="progress-text">Memproses...</div>
+          </div>
+        </div>
+      </aside>
+
+      <section class="preview-area">
+        <div id="previewHint" class="preview-hint hidden">
+          <span id="hintLabel">Geser garis untuk atur posisi • Klik <b>2×</b> atau <b>+ Garis</b> untuk tambah</span>
+          <div class="hint-actions">
+            <button id="btnAddLine" class="btn-link" type="button">+ Garis</button>
+            <button id="btnUndo" class="btn-link" type="button" disabled title="Urungkan (Ctrl+Z)">↩ Urungkan</button>
+            <button id="btnResetCuts" class="btn-link" type="button">Reset</button>
+          </div>
+        </div>
+
+        <div id="stageScroll" class="stage-scroll">
+          <div id="emptyState" class="empty-state">
+            <div class="empty-icon">🖼️</div>
+            <p>Pilih gambar untuk melihat dan mengatur garis potong.</p>
+          </div>
+
+          <div id="stripStage" class="strip-stage hidden">
+            <div id="tilesContainer" class="tiles-container"></div>
+            <div id="cutLinesLayer" class="cutlines-layer"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ═══ PANEL 2: HASIL ═══ -->
+  <main id="tab-hasil" class="tab-panel">
+    <div id="readerFloatingBar" class="reader-bar hidden">
+      <span id="readerInfo"></span>
+      <button id="btnOpenAnotherFolder" class="btn btn-sm" type="button">📁 Buka Folder</button>
+    </div>
+
+    <div id="readerViewport" class="reader-viewport">
+      <div id="readerEmpty" class="empty-state">
+        <div class="empty-icon">📖</div>
+        <p style="margin-bottom:14px;">Belum ada hasil yang diproses. Klik <b>▶️ Proses</b> di menu Potong Gambar, atau buka folder hasil potong.</p>
+        <button id="btnOpenReaderFolder" class="btn btn-secondary" type="button">📁 Buka Folder</button>
+      </div>
+      <div id="readerCanvas" class="reader-canvas"></div>
+    </div>
+  </main>
+
+  <!-- ═══ MODAL PILIH FOLDER (DIGUNAKAN DI ANDROID TERMUX / LINUX) ═══ -->
+  <div id="folderModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span id="folderModalTitle" class="step-title">Pilih Folder</span>
+        <button id="btnCloseModal" class="cut-del" type="button">×</button>
+      </div>
+
+      <div id="folderShortcuts" class="shortcut-row"></div>
+
+      <div class="folder-nav">
+        <button id="btnFolderUp" class="btn btn-sm" type="button" title="Naik 1 folder">⬆️</button>
+        <div id="folderCurrentPath" class="folder-path">/</div>
+        <button id="btnNewFolder" class="btn btn-sm" type="button">➕ Folder Baru</button>
+      </div>
+
+      <div id="folderWarn" class="folder-warn hidden"></div>
+      <div id="folderList" class="folder-list"></div>
+
+      <div class="modal-foot">
+        <button id="btnCancelModal" class="btn btn-sm" type="button">Batal</button>
+        <button id="btnConfirmModal" class="btn btn-primary btn-sm" type="button">Pilih Folder Ini</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
