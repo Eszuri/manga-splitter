@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Manga Splitter",
+  "version": "1.3.0",
+  "description": "Otomatis memotong gambar panjang dan menerapkannya langsung di halaman web.",
+  "permissions": [
+    "declarativeNetRequestWithHostAccess",
+    "scripting",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "action": {
+    "default_title": "Manga Splitter",
+    "default_popup": "popup.html"
+  }
+}

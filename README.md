@@ -1,42 +1,36 @@
-# 🦀 Manga Splitter — Rust (Windows & Android Termux)
+# 🦀 Manga Splitter — Rust (Windows, Android Termux, & Auto Browser Extension)
 
-Aplikasi pemotong gambar manga/webtoon panjang yang berjalan **100% secara lokal** (tanpa upload ke cloud/hosting) di **Windows** maupun **Android (via Termux)**.
+Aplikasi pemotong gambar manga/webtoon panjang yang berjalan **100% secara lokal** di **Windows** maupun **Android (via Termux)**, lengkap dengan **Browser Extension otomatis** yang bekerja di belakang layar pada semua URL.
 
 ---
 
-## 💻 1. Cara Menjalankan di Windows
+## 💻 1. Menjalankan Server di Windows
 
-Jalankan langsung file rilis:
+Kompilasi rilis:
 ```powershell
-.\rust\target\release\manga-splitter.exe
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
-Jendela **Server Runner** akan terbuka → klik **🌐 Buka di Browser**.
-- Klik **▶️ Proses** untuk melihat hasil potongan langsung di panel **Hasil** tanpa menyimpan ke disk.
-- Klik **💾 Simpan ke Folder** untuk membuka **Windows File Explorer** dan memilih bebas folder tujuan.
-- Klik **📦 Download ZIP** untuk mengunduh seluruh potongan dalam satu file `.zip`.
-
-Untuk mengompilasi ulang di Windows:
+Jalankan:
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\rust\build.ps1
+.\target\release\manga-splitter.exe
 ```
 
 ---
 
-## 📱 2. Cara Menjalankan di Android (Termux)
+## 📱 2. Menjalankan Server di Android (Termux)
 
-1. Buka aplikasi **Termux** di Android.
-2. Instal Rust & beri izin akses penyimpanan HP (cukup sekali saja):
-   ```bash
-   pkg update && pkg install -y rust git
-   termux-setup-storage
-   ```
-3. Masuk ke folder `rust/` proyek ini, lalu jalankan skrip otomatis:
-   ```bash
-   cd manga-splitter/rust
-   sh run-termux.sh
-   ```
-   *(Atau manual: `cargo run --release`)*
+```bash
+pkg update && pkg install -y rust git
+termux-setup-storage
+cd manga-splitter
+sh run-termux.sh
+```
+Server aktif di `http://127.0.0.1:3000`.
 
-Server akan menyala di `http://127.0.0.1:3000` (buka alamat tersebut secara manual di browser HP Anda):
-- Garis potong dapat langsung **digeser dengan jari** di layar sentuh, atau ketuk **`+ Garis`** untuk menambah titik potong manual.
-- Tombol **💾 Simpan ke Folder** membuka penjelajah folder HP (`📱 Internal HP`, `📥 Download`, `🖼️ Pictures`, bisa buat folder baru) dan otomatis memindai file ke Galeri Android (`termux-media-scan`).
+---
+
+## 🧩 3. Browser Extension Otomatis (`extension/`)
+
+1. Buka `edge://extensions` atau `chrome://extensions` → aktifkan **Developer mode** → klik **Load unpacked** → pilih folder `extension/`.
+2. Di dalam popup hanya ada indikator **`Server Aktif`** dan **1 tombol switch `Aktif / Nonaktif`**.
+3. Saat **Aktif**, ekstensi otomatis mendeteksi gambar panjang (`> 2000px`) di halaman web mana pun, memotongnya di celah panel/valley lewat server lokal, dan langsung mengganti gambar di halaman web tersebut. Jika server belum nyala atau gambar tidak memiliki celah potong, gambar dibiarkan apa adanya tanpa pesan error apa pun.

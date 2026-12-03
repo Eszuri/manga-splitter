@@ -145,27 +145,21 @@ pub struct DecodedImage {
 }
 
 impl DecodedImage {
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+    fn decode_to_rgb_raw(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
         let mut reader = ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()
             .map_err(|e| format!("Gagal mendeteksi format gambar: {e}"))?;
-
-        // Strip webtoon panjang bisa melebihi 200MP; matikan batas piksel default.
         reader.limits(Limits::no_limits());
-
         let dyn_img = reader
             .decode()
             .map_err(|e| format!("Gagal men-decode gambar: {e}"))?;
-
-        Ok(Self::from_dynamic(dyn_img))
+        Ok(Self::dynamic_to_rgb_raw(dyn_img))
     }
 
-    pub fn from_dynamic(dyn_img: DynamicImage) -> Self {
+    fn dynamic_to_rgb_raw(dyn_img: DynamicImage) -> (u32, u32, Vec<u8>) {
         let width = dyn_img.width();
         let height = dyn_img.height();
 
-        // Normalisasi ke RGB dengan komposit alpha di atas latar putih (255, 255, 255)
-        // agar PNG transparan atau gambar grayscale 1-channel ditangani akurat.
         let rgb = match dyn_img {
             DynamicImage::ImageRgb8(buf) => buf.into_raw(),
             DynamicImage::ImageRgba8(buf) => {
@@ -189,6 +183,21 @@ impl DecodedImage {
             }
             other => other.into_rgb8().into_raw(),
         };
+
+        (width, height, rgb)
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+        let (width, height, rgb) = Self::decode_to_rgb_raw(bytes)?;
+        Ok(Self::from_raw_rgb(width, height, rgb))
+    }
+
+    pub fn from_dynamic(dyn_img: DynamicImage) -> Self {
+        let (width, height, rgb) = Self::dynamic_to_rgb_raw(dyn_img);
+        Self::from_raw_rgb(width, height, rgb)
+    }
+
+    pub fn from_raw_rgb(width: u32, height: u32, rgb: Vec<u8>) -> Self {
 
         let w = width as usize;
         let h = height as usize;

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Manga Splitter</title>
+  <link rel="stylesheet" href="./popup.css">
+</head>
+<body>
+  <div class="top">
+    <span class="title">✂️ Manga Splitter</span>
+    <span id="srvStatus" class="srv">...</span>
+  </div>
+
+  <label class="switch-card" for="chkEnabled">
+    <div>
+      <div id="lblState" class="state-title">Aktif</div>
+      <div class="state-sub">Otomatis di semua URL</div>
+    </div>
+    <span class="toggle">
+      <input type="checkbox" id="chkEnabled" checked>
+      <span class="track"></span>
+    </span>
+  </label>
+
+  <script src="./popup.js"></script>
+</body>
+</html>

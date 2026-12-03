@@ -7,8 +7,9 @@ use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Query, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::extract::{DefaultBodyLimit, Query, Request, State};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -111,8 +112,12 @@ pub async fn start_http_server(
         .route("/api/session/slice", get(api_session_slice))
         .route("/api/session/export-zip", post(api_session_export_zip))
         .route("/api/session/save-local", post(api_session_save_local))
+        // Endpoint baru khusus Browser Extension (potong & kembalikan potongan langsung ke web)
+        .route("/api/ext/status", get(api_ext_status))
+        .route("/api/ext/split", post(api_ext_split))
+        .with_state(state.clone())
         .layer(DefaultBodyLimit::disable())
-        .with_state(state.clone());
+        .layer(middleware::from_fn(cors_middleware));
 
     let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
 
@@ -898,5 +903,149 @@ async fn api_session_save_local(
         }
         Ok(Err(e)) => json_err(StatusCode::BAD_REQUEST, e),
         Err(e) => json_err(StatusCode::INTERNAL_SERVER_ERROR, format!("Error: {e}")),
+    }
+}
+
+// ─── CORS MIDDLEWARE (UNTUK AKSES DARI BROWSER EXTENSION) ───────────
+
+fn attach_cors_headers(headers: &mut HeaderMap) {
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+        HeaderValue::from_static("*"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, POST, OPTIONS"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static("Content-Type, X-Filename, X-Ext-Meta"),
+    );
+    headers.insert(
+        HeaderName::from_static("access-control-allow-private-network"),
+        HeaderValue::from_static("true"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_MAX_AGE,
+        HeaderValue::from_static("86400"),
+    );
+}
+
+async fn cors_middleware(req: Request, next: Next) -> Response {
+    if req.method() == Method::OPTIONS {
+        let mut res = StatusCode::NO_CONTENT.into_response();
+        attach_cors_headers(res.headers_mut());
+        return res;
+    }
+    let mut res = next.run(req).await;
+    attach_cors_headers(res.headers_mut());
+    res
+}
+
+// ─── ENDPOINT KHUSUS BROWSER EXTENSION (/api/ext/*) ─────────────────
+
+async fn api_ext_status() -> impl IntoResponse {
+    Json(serde_json::json!({
+        "ok": true,
+        "version": env!("CARGO_PKG_VERSION"),
+        "mode": "inline_v2",
+    }))
+}
+
+#[derive(Deserialize)]
+struct ExtSplitQuery {
+    #[serde(default)]
+    max_height: Option<u32>,
+}
+
+/// Menerima 1 gambar mentah dari ekstensi, memotong dengan AUTO v5+ di memori (tanpa simpan ke disk),
+/// dan mengembalikan paket biner [u32_le jumlah_slice] + ([u32_le panjang][bytes_jpeg])...
+/// untuk langsung diterapkan di DOM halaman web yang sedang dibuka pengguna.
+async fn api_ext_split(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<ExtSplitQuery>,
+    body: Bytes,
+) -> Response {
+    if body.is_empty() {
+        return json_err(StatusCode::BAD_REQUEST, "Data gambar kosong.");
+    }
+
+    let max_h = q.max_height.unwrap_or(2000).clamp(300, 20000);
+    let min_h = 200.min(max_h / 3).max(1);
+    let t0 = Instant::now();
+
+    let work_res = tokio::task::spawn_blocking(move || -> (u32, u32, usize, Vec<u8>) {
+        let Ok(img) = DecodedImage::from_bytes(&body) else {
+            return (0, 0, 0, b"MSPL\x00\x00\x00\x00".to_vec());
+        };
+        let w = img.width;
+        let h = img.height;
+
+        // Gambar tidak melebihi batas tinggi -> biarkan saja
+        if h <= max_h {
+            return (w, h, 0, b"MSPL\x00\x00\x00\x00".to_vec());
+        }
+
+        let cfg = SplitConfig {
+            min_height: min_h,
+            max_height: max_h,
+            format: OutputFormat::Jpg,
+            quality: 92,
+            ..SplitConfig::default()
+        };
+
+        let analysis = img.analyze(&cfg);
+        if analysis.slices.len() <= 1 {
+            return (w, h, 0, b"MSPL\x00\x00\x00\x00".to_vec());
+        }
+
+        let pairs: Vec<(u32, u32)> = analysis.slices.iter().map(|s| (s.y0, s.y1)).collect();
+        let Ok(encoded) = img.encode_slices(&pairs, OutputFormat::Jpg, 92) else {
+            return (w, h, 0, b"MSPL\x00\x00\x00\x00".to_vec());
+        };
+        let count = encoded.len();
+
+        let total_len = 8 + encoded.iter().map(|s| 4 + s.data.len()).sum::<usize>();
+        let mut packed = Vec::with_capacity(total_len);
+        packed.extend_from_slice(b"MSPL");
+        packed.extend_from_slice(&(count as u32).to_le_bytes());
+        for s in encoded {
+            packed.extend_from_slice(&(s.data.len() as u32).to_le_bytes());
+            packed.extend_from_slice(&s.data);
+        }
+
+        (w, h, count, packed)
+    })
+    .await;
+
+    let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+    match work_res {
+        Ok((w, h, count, packed)) => {
+            if count > 0 {
+                state.log(format!(
+                    "[Ext] Auto potong: {w}×{h}px → {count} bagian ({elapsed_ms:.0}ms)"
+                ));
+            }
+            (
+                [
+                    (
+                        header::CONTENT_TYPE,
+                        HeaderValue::from_static("application/x-manga-slices"),
+                    ),
+                    (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+                ],
+                packed,
+            )
+                .into_response()
+        }
+        Err(_) => (
+            [(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-manga-slices"),
+            )],
+            0u32.to_le_bytes().to_vec(),
+        )
+            .into_response(),
     }
 }
